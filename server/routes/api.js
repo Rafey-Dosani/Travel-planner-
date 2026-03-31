@@ -5,35 +5,74 @@ const Trip = require('../models/Trip');
 
 router.post('/generate', async (req, res) => {
     try {
-        const { destination, days, budget, travelType, interests } = req.body;
+        const { origin, destination, startDate, endDate, budget, travelType, interests } = req.body;
         
-        if (!destination || !days || !budget) {
-            return res.status(400).json({ error: "Missing required fields: destination, days, budget." });
+        if (!origin || !destination || !startDate || !endDate || !budget) {
+            return res.status(400).json({ error: "Missing required fields: origin, destination, startDate, endDate, budget." });
         }
 
         const prompt = `
-        You are an expert AI Travel Architect. Create a highly detailed travel planner.
+        You are an expert AI Travel Architect and Local Guide.
+        Origin: ${origin}
         Destination: ${destination}
-        Duration: ${days} days
-        Budget: $${budget}
+        Start Date: ${startDate}
+        End Date: ${endDate}
+        Budget: ₹${budget} INR
         Travel Type: ${travelType}
         Interests: ${interests.join(', ')}
 
-        Generate the response strictly as a valid JSON object exactly matching this schema:
+        Generate the response strictly as a valid JSON object exactly matching this schema contextually based on the inputs provided:
         {
-          "summary": "Magical summary of the trip",
-          "itinerary": [
-             { "day": 1, "activities": [ { "time": "Morning - 10:00 AM", "title": "Example", "desc": "Example desc" } ] }
-          ],
-          "budget": { "travel": "400", "stay": "800", "food": "300", "total": "1500" },
-          "recommendations": { 
-             "hotels": [ { "name": "Hotel XYZ", "desc": "Great views", "rating": "4.8" } ], 
-             "food": [ { "name": "Bistro", "desc": "Local dishes", "rating": "4.5" } ] 
+          "origin": "${origin}",
+          "destination": "${destination}",
+          "dates": { "start": "${startDate}", "end": "${endDate}" },
+          "travelInfo": {
+            "estimatedTravelTime": "e.g. 2 hours 30 mins flight",
+            "modeSuggestions": ["Flight", "Train (Rajdhani)"],
+            "notes": "Book 2 months in advance for cheap flights."
+          },
+          "durationAnalysis": {
+            "userTripDays": "e.g. 3",
+            "minimumRecommendedDays": "e.g. 5",
+            "isSufficient": false,
+            "message": "3 days is quite rushed for this destination."
+          },
+          "budgetAnalysis": {
+            "userBudget": "₹${budget}",
+            "isSufficient": true,
+            "minimumRequired": "e.g. ₹15000",
+            "recommendedBudget": "e.g. ₹25000",
+            "message": "Your budget is great for a comfortable trip."
           },
           "weather": { "expected": "Sunny", "temp": "28°C", "tip": "Wear sunscreen" },
-          "packing_list": ["item1", "item2"]
+          "seasonAdvice": {
+            "isRecommended": true,
+            "reason": "Perfect weather for beach activities.",
+            "betterTimeToVisit": "October to March"
+          },
+          "safetyAdvice": {
+            "commonScams": ["Fake taxi meters", "Overpriced clubs"],
+            "thingsToAvoid": ["Isolated places at night"],
+            "safetyTips": ["Use recognized cab apps"],
+            "localRules": ["No drinking on public beaches"]
+          },
+          "plans": [
+             {
+               "title": "Plan 1: Relaxed & Luxurious",
+               "budget": { "travel": "4000", "stay": "8000", "food": "3000", "total": "15000" },
+               "itinerary": [
+                 { "day": 1, "activities": [ { "time": "Morning - 10:00 AM", "title": "Example", "desc": "Example desc" } ] }
+               ],
+               "tips": ["Tip 1", "Tip 2"]
+             }
+             // Generate 3 to 5 distinct plans
+          ]
         }
-        Do not include markdown wrappers, return ONLY the raw JSON string.
+        
+        Important Rules:
+        1. All budget calculations and values MUST be in Indian Rupees (INR / ₹) based on realistic Indian or global pricing relative to destination.
+        2. Give 3 to 5 realistic plans with different paces or focus (e.g., Adventure, Relaxed, Cultural).
+        3. Do not include markdown wrappers, return ONLY the raw JSON string.
         `;
 
         const plan = await generateTravelPlan(prompt);
@@ -79,6 +118,21 @@ router.get('/trips', async (req, res) => {
         res.json({ success: true, trips });
     } catch (error) {
         res.status(500).json({ success: false, error: "Failed to fetch trips." });
+    }
+});
+
+router.delete('/trips/:id', async (req, res) => {
+    try {
+        if (Trip.db.readyState !== 1) {
+             return res.status(500).json({ success: false, error: "No DB connection." });
+        }
+        const deletedTrip = await Trip.findByIdAndDelete(req.params.id);
+        if (!deletedTrip) {
+             return res.status(404).json({ success: false, error: "Trip not found." });
+        }
+        res.json({ success: true, message: "Trip deleted successfully." });
+    } catch (error) {
+        res.status(500).json({ success: false, error: "Failed to delete trip. Ensure valid ID." });
     }
 });
 

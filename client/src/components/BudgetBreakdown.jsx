@@ -18,25 +18,25 @@ const BudgetBreakdown = ({ data }) => {
           <div className="flex items-center gap-3 text-gray-700 font-semibold group-hover:text-blue-600 transition-colors">
             <Car className="h-5 w-5 text-blue-500 group-hover:scale-110 transition-transform" /> Travel
           </div>
-          <span className="font-black text-gray-800">${data?.travel || '450'}</span>
+          <span className="font-black text-gray-800">₹{data?.travel || '450'}</span>
         </div>
         <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50 border border-gray-100 hover:bg-white hover:shadow-sm transition-all group">
           <div className="flex items-center gap-3 text-gray-700 font-semibold group-hover:text-indigo-600 transition-colors">
             <BedDouble className="h-5 w-5 text-indigo-500 group-hover:scale-110 transition-transform" /> Stay
           </div>
-          <span className="font-black text-gray-800">${data?.stay || '800'}</span>
+          <span className="font-black text-gray-800">₹{data?.stay || '800'}</span>
         </div>
         <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50 border border-gray-100 hover:bg-white hover:shadow-sm transition-all group">
           <div className="flex items-center gap-3 text-gray-700 font-semibold group-hover:text-orange-600 transition-colors">
             <Coffee className="h-5 w-5 text-orange-500 group-hover:scale-110 transition-transform" /> Food & Fun
           </div>
-          <span className="font-black text-gray-800">${data?.food || '300'}</span>
+          <span className="font-black text-gray-800">₹{data?.food || '300'}</span>
         </div>
       </div>
       
       <div className="mt-6 pt-5 border-t border-gray-100 flex justify-between items-end">
         <span className="text-gray-500 font-semibold">Total Estimated</span>
-        <span className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-emerald-500 to-teal-500">${data?.total || '1550'}</span>
+        <span className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-emerald-500 to-teal-500">₹{data?.total || '1550'}</span>
       </div>
     </div>
   );

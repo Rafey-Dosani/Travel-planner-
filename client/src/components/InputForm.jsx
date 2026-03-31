@@ -1,16 +1,36 @@
-import { useState } from 'react';
-import { MapPin, Calendar, DollarSign, Sparkles, Loader2 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { MapPin, Calendar, IndianRupee, Sparkles, Loader2, RotateCcw, Building2 } from 'lucide-react';
 
 const InputForm = ({ onSubmit, isLoading }) => {
-  const [formData, setFormData] = useState({
-    destination: '',
-    days: '',
-    budget: '',
-    travelType: 'solo',
-    interests: []
+  const [formData, setFormData] = useState(() => {
+    const saved = localStorage.getItem('planora_formData');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        console.error("Failed to parse saved form data", e);
+      }
+    }
+    return {
+      origin: '',
+      destination: '',
+      startDate: '',
+      endDate: '',
+      budget: '',
+      travelType: 'solo',
+      interests: []
+    };
   });
   
   const [error, setError] = useState('');
+  
+  // Autocomplete states
+  const [originSuggestions, setOriginSuggestions] = useState([]);
+  const [destSuggestions, setDestSuggestions] = useState([]);
+  const [showOriginDropdown, setShowOriginDropdown] = useState(false);
+  const [showDestDropdown, setShowDestDropdown] = useState(false);
+  const originRef = useRef(null);
+  const destRef = useRef(null);
 
   const travelTypes = [
     { id: 'solo', label: 'Solo', icon: '👤' },
@@ -23,6 +43,67 @@ const InputForm = ({ onSubmit, isLoading }) => {
     'Adventure', 'Food', 'Culture', 'Relaxation', 'Shopping', 'Nature', 'Nightlife'
   ];
 
+  // Persist formData
+  useEffect(() => {
+    localStorage.setItem('planora_formData', JSON.stringify(formData));
+  }, [formData]);
+
+  // Close dropdowns when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (originRef.current && !originRef.current.contains(event.target)) {
+        setShowOriginDropdown(false);
+      }
+      if (destRef.current && !destRef.current.contains(event.target)) {
+        setShowDestDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const fetchSuggestions = async (query, type) => {
+    if (query.length < 2) {
+      if (type === 'origin') setOriginSuggestions([]);
+      else setDestSuggestions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${query}&count=5&language=en&format=json`);
+      const data = await res.json();
+      const results = data.results || [];
+      if (type === 'origin') setOriginSuggestions(results);
+      if (type === 'dest') setDestSuggestions(results);
+    } catch (err) {
+      console.error("Geocoding error", err);
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+    
+    if (name === 'origin') {
+      setShowOriginDropdown(true);
+      fetchSuggestions(value, 'origin');
+    }
+    if (name === 'destination') {
+      setShowDestDropdown(true);
+      fetchSuggestions(value, 'dest');
+    }
+  };
+
+  const selectSuggestion = (suggestion, type) => {
+    const formatted = `${suggestion.name}, ${suggestion.admin1 ? suggestion.admin1 + ', ' : ''}${suggestion.country}`;
+    if (type === 'origin') {
+      setFormData(prev => ({ ...prev, origin: formatted }));
+      setShowOriginDropdown(false);
+    } else {
+      setFormData(prev => ({ ...prev, destination: formatted }));
+      setShowDestDropdown(false);
+    }
+  };
+
   const toggleInterest = (interest) => {
     setFormData(prev => {
       if (prev.interests.includes(interest)) {
@@ -32,9 +113,17 @@ const InputForm = ({ onSubmit, isLoading }) => {
     });
   };
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+  const handleReset = () => {
+    setFormData({
+      origin: '',
+      destination: '',
+      startDate: '',
+      endDate: '',
+      budget: '',
+      travelType: 'solo',
+      interests: []
+    });
+    setError('');
   };
 
   const handleSubmit = (e) => {
@@ -42,9 +131,16 @@ const InputForm = ({ onSubmit, isLoading }) => {
     setError('');
     
     // Validation
+    if (!formData.origin.trim()) return setError('Origin is required');
     if (!formData.destination.trim()) return setError('Destination is required');
-    if (!formData.days || formData.days < 1 || formData.days > 30) return setError('Invalid number of days (1-30)');
-    if (!formData.budget || formData.budget < 100) return setError('Budget must be at least 100');
+    if (!formData.startDate) return setError('Start Date is required');
+    if (!formData.endDate) return setError('End Date is required');
+    
+    const start = new Date(formData.startDate);
+    const end = new Date(formData.endDate);
+    if (end < start) return setError('End Date cannot be before Start Date');
+    
+    if (!formData.budget || formData.budget < 1000) return setError('Budget must be at least ₹1000');
     if (formData.interests.length === 0) return setError('Select at least one interest');
 
     onSubmit(formData);
@@ -52,9 +148,53 @@ const InputForm = ({ onSubmit, isLoading }) => {
 
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100 p-6 space-y-6">
+      <div className="flex justify-between items-center bg-gray-50 -mx-6 -mt-6 p-6 rounded-t-2xl border-b border-gray-100">
+        <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+          🗺️ Trip Details
+        </h2>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="text-gray-400 hover:text-red-500 transition-colors flex items-center gap-1 text-sm font-medium"
+        >
+          <RotateCcw className="h-4 w-4" /> Reset
+        </button>
+      </div>
+
       <div className="space-y-5">
         
-        <div>
+        {/* Origin Autocomplete */}
+        <div ref={originRef} className="relative">
+          <label className="block text-sm font-semibold text-gray-700 mb-1.5">Where are you starting from?</label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+              <Building2 className="h-5 w-5 text-blue-500" />
+            </div>
+            <input
+              type="text"
+              name="origin"
+              value={formData.origin}
+              onChange={handleInputChange}
+              onFocus={() => setShowOriginDropdown(true)}
+              className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm"
+              placeholder="e.g., Mumbai, New York"
+              autoComplete="off"
+            />
+          </div>
+          {showOriginDropdown && originSuggestions.length > 0 && (
+            <ul className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+              {originSuggestions.map(s => (
+                <li key={s.id} onClick={() => selectSuggestion(s, 'origin')} className="p-3 hover:bg-blue-50 cursor-pointer text-sm border-b last:border-0 border-gray-100 transition-colors">
+                  <strong className="text-gray-800">{s.name}</strong>
+                  <span className="text-gray-500 block text-xs">{s.admin1 ? s.admin1 + ', ' : ''}{s.country}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Destination Autocomplete */}
+        <div ref={destRef} className="relative">
           <label className="block text-sm font-semibold text-gray-700 mb-1.5">Where do you want to go?</label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
@@ -65,47 +205,75 @@ const InputForm = ({ onSubmit, isLoading }) => {
               name="destination"
               value={formData.destination}
               onChange={handleInputChange}
+              onFocus={() => setShowDestDropdown(true)}
               className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm"
-              placeholder="e.g., Bali, Paris, Tokyo"
+              placeholder="e.g., Bali, Paris, Goa"
+              autoComplete="off"
             />
           </div>
+          {showDestDropdown && destSuggestions.length > 0 && (
+            <ul className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+              {destSuggestions.map(s => (
+                <li key={s.id} onClick={() => selectSuggestion(s, 'dest')} className="p-3 hover:bg-blue-50 cursor-pointer text-sm border-b last:border-0 border-gray-100 transition-colors">
+                  <strong className="text-gray-800">{s.name}</strong>
+                  <span className="text-gray-500 block text-xs">{s.admin1 ? s.admin1 + ', ' : ''}{s.country}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
+        {/* Dates */}
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Duration</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Start Date</label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                 <Calendar className="h-5 w-5 text-blue-500" />
               </div>
               <input
-                type="number"
-                name="days"
-                min="1"
-                max="30"
-                value={formData.days}
+                type="date"
+                name="startDate"
+                value={formData.startDate}
                 onChange={handleInputChange}
-                className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm"
-                placeholder="Days"
+                className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm text-sm"
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">Budget</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-1.5">End Date</label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <DollarSign className="h-5 w-5 text-blue-500" />
+                <Calendar className="h-5 w-5 text-blue-500" />
               </div>
               <input
-                type="number"
-                name="budget"
-                min="100"
-                value={formData.budget}
+                type="date"
+                name="endDate"
+                value={formData.endDate}
                 onChange={handleInputChange}
-                className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm"
-                placeholder="Total ($)"
+                min={formData.startDate}
+                className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm text-sm"
               />
             </div>
+          </div>
+        </div>
+
+        {/* Budget */}
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-1.5">Budget (INR)</label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+              <IndianRupee className="h-5 w-5 text-blue-500" />
+            </div>
+            <input
+              type="number"
+              name="budget"
+              min="1000"
+              value={formData.budget}
+              onChange={handleInputChange}
+              className="pl-11 block w-full rounded-xl border border-gray-200 bg-gray-50/50 p-3.5 text-gray-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all shadow-sm"
+              placeholder="Total Budget (₹)"
+            />
           </div>
         </div>
 
